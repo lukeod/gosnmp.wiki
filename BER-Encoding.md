@@ -28,7 +28,7 @@ For tag numbers 0–30 (which covers everything in SNMP), the tag is a single by
 ```
   7   6   5   4   3   2   1   0
 ┌───┬───┬───┬───┬───┬───┬───┬───┐
-│ Class │ C │    Tag Number      │
+│ Class │ C │    Tag Number     │
 └───┴───┴───┴───┴───┴───┴───┴───┘
 ```
 
