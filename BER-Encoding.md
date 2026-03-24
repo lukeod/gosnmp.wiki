@@ -123,7 +123,7 @@ BER explicitly makes the choice between short and long form **a sender's option*
 
 RFC 3417 §8 reinforces this for SNMP: _"when using the definite-long form, it is permissible to use more than the minimum number of length octets necessary to encode the length field."_ RFC 3417's own usage example (§8.1) demonstrates this — it encodes a 57-byte content length as `82 00 39` (3 bytes) rather than the minimal `39` (1 byte).
 
-An SNMP agent that always uses long-form length encoding is fully compliant. Parsers **must** accept both forms.
+An SNMP agent that always uses long-form length encoding is fully compliant. Parsers **must** accept both forms. That said, the universal convention is minimal encoding: use short form when the content length is ≤ 127, and long form with the fewest length bytes necessary otherwise. Implementations that deviate from this are rare but valid.
 
 > **DER/CER are different.** DER (X.690 §10.1) requires the minimum number of length octets. CER (X.690 §9.1) requires indefinite form for constructed types and minimum-length for primitive types. SNMP uses BER, not DER or CER, so these restrictions do not apply.
 
