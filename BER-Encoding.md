@@ -25,14 +25,11 @@ The total byte count of a TLV is: `len(tag) + len(length field) + len(contents)`
 
 For tag numbers 0–30 (which covers everything in SNMP), the tag is a single byte:
 
-```mermaid
----
-title: "BER Tag Byte (low tag number)"
----
-packet-beta
-0-1: "Class"
-2: "C"
-3-7: "Tag Number"
+```
+  7   6   5   4   3   2   1   0
+┌───┬───┬───┬───┬───┬───┬───┬───┐
+│ Class │ C │    Tag Number      │
+└───┴───┴───┴───┴───┴───┴───┴───┘
 ```
 
 | Bits | Field | Meaning |
@@ -67,55 +64,41 @@ This is the wire tag for `Response-PDU ::= [2] IMPLICIT PDU` — see [IMPLICIT T
 
 The length field encodes the number of bytes in the **contents** (not including the tag or the length field itself).
 
-```mermaid
-flowchart TD
-    A["Read first length byte"] --> B{"Bit 7 = 0?"}
-    B -->|Yes| C["Short form\nBits 6–0 = content length\n(0–127 bytes)"]
-    B -->|No| D{"Bits 6–0 = 0?"}
-    D -->|Yes| E["Indefinite form (0x80)\nProhibited in SNMP\n(RFC 3417 §8)"]
-    D -->|No| F["Long form\nBits 6–0 = N\nRead next N bytes as\nunsigned integer = content length"]
-```
+Decoding the first length byte:
+
+- Bit 7 = `0` → **short form**: bits 6–0 are the content length (0–127)
+- Bit 7 = `1`, bits 6–0 ≠ 0 → **long form**: bits 6–0 = N, read next N bytes as unsigned integer content length
+- Bit 7 = `1`, bits 6–0 = 0 → **indefinite form** (`0x80`): prohibited in SNMP (RFC 3417 §8)
 
 ### Short form (content length ≤ 127)
 
 A single byte. Bit 7 is `0`, bits 6–0 encode the length.
 
-```mermaid
----
-title: "Short form length byte"
----
-packet-beta
-0: "0"
-1-7: "Content length (0–127)"
 ```
+  7   6   5   4   3   2   1   0
+┌───┬───┬───┬───┬───┬───┬───┬───┐
+│ 0 │     Content length        │
+└───┴───┴───┴───┴───┴───┴───┴───┘
 
-```
 Example: 0x04 = 00000100₂ → content length = 4 bytes
 ```
 
 ### Long form (content length > 127, or optionally any length)
 
-An initial byte followed by one or more length bytes. Bit 7 of the initial byte is `1`, and bits 6–0 give the count of subsequent length bytes.
-
-```mermaid
----
-title: "Long form length bytes"
----
-packet-beta
-0: "1"
-1-7: "N (number of following length bytes)"
-8-15: "Length byte 1 (MSB)"
-16-23: "... up to length byte N (LSB)"
-```
+An initial byte followed by one or more length bytes. Bit 7 of the initial byte is `1`, and bits 6–0 give the count of subsequent length bytes (N).
 
 ```
+  byte 0                          bytes 1..N
+  7   6   5   4   3   2   1   0
+┌───┬───┬───┬───┬───┬───┬───┬───┐┌──────────┬─────┬──────────┐
+│ 1 │          N                ││ Len MSB  │ ... │ Len LSB  │
+└───┴───┴───┴───┴───┴───┴───┴───┘└──────────┴─────┴──────────┘
+
 Example: 82 01 c0
-
   82 = 10000010₂ → bit 7 = 1 (long form), bits 6–0 = 2 (two length bytes follow)
   01 c0           → content length = 0x01C0 = 448 bytes
+  Total TLV overhead: 1 (tag) + 3 (length field) = 4 bytes
 ```
-
-The total TLV overhead for this encoding is 1 (tag) + 3 (length field) = 4 bytes.
 
 ### Short vs long form: sender's choice
 
@@ -143,17 +126,12 @@ This is an important convention — `length` is _not_ the content length alone. 
 
 Constructed types (those with bit 5 = 1 in the tag) contain **complete TLV encodings** as their contents. Each outer SEQUENCE's length field tells you exactly how far its contents extend, regardless of what the inner TLVs declare.
 
-```mermaid
-flowchart LR
-    subgraph outer ["SEQUENCE (0x30) — length: 20 bytes"]
-        direction LR
-        subgraph tlv1 ["INTEGER (0x02)\nlength: 3"]
-            v1["value\nbytes"]
-        end
-        subgraph tlv2 ["OCTET STRING (0x04)\nlength: 11"]
-            v2["value\nbytes"]
-        end
-    end
+```
+SEQUENCE (0x30), length: 20
+├─ INTEGER (0x02), length: 3
+│  └─ [value bytes]
+└─ OCTET STRING (0x04), length: 11
+   └─ [value bytes]
 ```
 
 This nesting property is the foundation of robust parsing: if a parser uses the outer SEQUENCE length to bound how far inner parsing can read, a malformed inner TLV (e.g. one that declares more content bytes than actually exist) cannot corrupt parsing of subsequent siblings. This is the core issue addressed in gosnmp's bounded varbind parsing work — see [SNMP Packet Structure: Common Malformations](SNMP-Packet-Structure#common-malformations).
