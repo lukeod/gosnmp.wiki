@@ -11,7 +11,7 @@ Every BER-encoded value consists of three fields:
 ```
 ┌───────┬────────┬──────────┐
 │  Tag  │ Length │ Contents │
-│ 1+ B  │ 1+ B  │ 0+ B     │
+│ 1+ B  │ 1+ B   │ 0+ B     │
 └───────┴────────┴──────────┘
 ```
 
