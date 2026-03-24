@@ -81,27 +81,44 @@ The VarBind SEQUENCE length encompasses exactly the OID TLV + value TLV. This le
 
 ## OID Wire Encoding
 
-OBJECT IDENTIFIER values use a compact encoding defined in X.690 §8.19:
+### Terminology
 
-1. The first two components are packed into a single byte: `40 × first + second`
-2. Each subsequent component is encoded in base-128 with bit 7 as a continuation flag
+The standards use overlapping terminology for the parts of an OID:
+
+| Term | Source | Meaning |
+|------|--------|---------|
+| **component** | X.680 (ASN.1) | An individual numeric value in the OID — e.g. `.1.3.6.1` has four components |
+| **arc** | X.680 (ASN.1) | An edge in the OID registration tree. Conceptually equivalent to a component, but emphasises the tree structure rather than the numeric value |
+| **sub-identifier** | RFC 2578 (SMI) | Synonym for component, with SMI constraints: at most 128 per OID, each ≤ 2³²−1 |
+| **subidentifier** | X.690 (BER) | A unit of the _encoded_ form. There is one fewer subidentifier than components, because the first two components are packed into a single subidentifier |
+
+This page uses **component** for the logical values (matching gosnmp's internal terminology) and **subidentifier** only when discussing the wire encoding.
+
+### Encoding rules
+
+OBJECT IDENTIFIER values use a compact encoding defined in X.690 §8.19. The contents octets are a concatenated series of subidentifiers:
+
+1. The first two components are packed into a single subidentifier: `40 × first + second`
+2. Each remaining component maps 1:1 to a subidentifier, encoded in base-128 with bit 7 as a continuation flag
+
+An OID with N components produces N−1 subidentifiers on the wire.
 
 ### Worked example: `.1.3.6.1.4.1.14988`
 
-| Component(s) | Encoding | Explanation |
-|-------------|----------|-------------|
-| `.1.3` | `2b` | 40×1 + 3 = 43 = `0x2B` |
+| Component(s) | Subidentifier bytes | Explanation |
+|-------------|---------------------|-------------|
+| `.1.3` | `2b` | 40×1 + 3 = 43 = `0x2B` (two components → one subidentifier) |
 | `.6` | `06` | Single byte, ≤ 127 |
 | `.1` | `01` | Single byte |
 | `.4` | `04` | Single byte |
 | `.1` | `01` | Single byte |
 | `.14988` | `f5 0c` | 14988 in base-128: `(14988 >> 7) \| 0x80` = `0xF5`, `14988 & 0x7F` = `0x0C` |
 
-Full OID TLV: `06 07 2b 06 01 04 01 f5 0c` (tag `0x06`, length 7, then the encoded components).
+7 components produce 6 subidentifiers (7 bytes). Full OID TLV: `06 07 2b 06 01 04 01 f5 0c` (tag `0x06`, length 7, contents).
 
 ### Base-128 encoding
 
-Values ≤ 127 are a single byte. Values > 127 are split into 7-bit groups, most significant first, with bit 7 (the high bit) set on all but the last byte:
+Each subidentifier is encoded as one or more bytes. Values ≤ 127 are a single byte. Values > 127 are split into 7-bit groups, most significant first, with bit 7 (the high bit) set on all but the last byte:
 
 ```
 14988 = 0x3A8C = 11101010001100₂ (14 bits)
@@ -271,4 +288,4 @@ Some devices send extra bytes after the outer SNMP message SEQUENCE. A strict pa
 
 **See:** gosnmp#387, gosnmp#564, influxdata/telegraf#9917
 
-A varbind with OID encoded as `06 00` (OBJECT IDENTIFIER, zero content bytes). The X.690 encoding requires at least one byte (the packed first-two-components byte), so this is technically invalid. net-snmp accepts it and returns OID `0.0`.
+A varbind with OID encoded as `06 00` (OBJECT IDENTIFIER, zero content bytes). The X.690 encoding requires at least one subidentifier (encoding the first two components), so this is technically invalid. net-snmp accepts it and returns OID `0.0`.
