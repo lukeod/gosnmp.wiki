@@ -117,6 +117,16 @@ Example: 82 01 c0
 
 The total TLV overhead for this encoding is 1 (tag) + 3 (length field) = 4 bytes.
 
+### Short vs long form: sender's choice
+
+BER explicitly makes the choice between short and long form **a sender's option** (X.690 §8.1.3.3). A sender may use long form even when the content length would fit in short form. Within long form, using more length bytes than the minimum is also a sender's option (X.690 §8.1.3.5 note 2).
+
+RFC 3417 §8 reinforces this for SNMP: _"when using the definite-long form, it is permissible to use more than the minimum number of length octets necessary to encode the length field."_ RFC 3417's own usage example (§8.1) demonstrates this — it encodes a 57-byte content length as `82 00 39` (3 bytes) rather than the minimal `39` (1 byte).
+
+An SNMP agent that always uses long-form length encoding is fully compliant. Parsers **must** accept both forms.
+
+> **DER/CER are different.** DER (X.690 §10.1) requires the minimum number of length octets. CER (X.690 §9.1) requires indefinite form for constructed types and minimum-length for primitive types. SNMP uses BER, not DER or CER, so these restrictions do not apply.
+
 ### Indefinite form (0x80)
 
 The initial byte is `0x80` (bit 7 = 1, bits 6–0 = 0). Contents are terminated by two `0x00` bytes (end-of-contents octets). This form is **prohibited in SNMP** — RFC 3417 §8 requires definite-form length encoding only.
